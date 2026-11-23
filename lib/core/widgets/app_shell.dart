@@ -28,7 +28,7 @@ class AppShell extends StatelessWidget {
     );
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.backgroundOf(context),
       appBar: const AppTopBar(),
       drawer: wide ? null : Drawer(child: SafeArea(child: menu)),
       floatingActionButton: floatingActionButton,

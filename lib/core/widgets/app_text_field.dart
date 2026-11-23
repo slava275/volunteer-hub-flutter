@@ -9,6 +9,8 @@ class AppTextField extends StatefulWidget {
     required this.label,
     this.controller,
     this.hint,
+    this.hintText,
+    this.maxLines = 1,
     this.prefixIcon,
     this.suffixIcon,
     this.isPassword = false,
@@ -24,6 +26,8 @@ class AppTextField extends StatefulWidget {
   final String label;
   final TextEditingController? controller;
   final String? hint;
+  final String? hintText;
+  final int maxLines;
   final IconData? prefixIcon;
   final Widget? suffixIcon;
   final bool isPassword;
@@ -70,6 +74,7 @@ class _AppTextFieldState extends State<AppTextField> {
       controller: widget.controller,
       obscureText: widget.isPassword && _obscure,
       readOnly: widget.readOnly,
+      maxLines: widget.isPassword ? 1 : widget.maxLines,
       keyboardType: widget.keyboardType,
       onChanged: widget.onChanged,
       onTap: widget.onTap,
@@ -77,7 +82,7 @@ class _AppTextFieldState extends State<AppTextField> {
       style: const TextStyle(fontSize: 16, color: AppColors.textPrimary),
       decoration: InputDecoration(
         labelText: widget.label,
-        hintText: widget.hint,
+        hintText: widget.hintText ?? widget.hint,
         helperText: widget.helperText,
         helperMaxLines: 2,
         errorText: widget.errorText,

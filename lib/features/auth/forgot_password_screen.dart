@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import '../../repositories/auth_repository.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../core/routes/route_names.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/widgets.dart';
+import 'bloc/auth_bloc.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -14,9 +16,6 @@ class ForgotPasswordScreen extends StatefulWidget {
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   String? _emailError;
-  bool _isLoading = false;
-  String? _infoMessage;
-  String? _errorMessage;
 
   @override
   void dispose() {
@@ -24,30 +23,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  Future<void> _send() async {
+  void _send() {
     final email = _emailController.text.trim();
-
     if (!email.contains('@') || !email.contains('.')) {
       setState(() => _emailError = 'Введіть коректний email');
       return;
     }
-    setState(() {
-      _emailError = null;
-      _isLoading = true;
-      _infoMessage = null;
-      _errorMessage = null;
-    });
-
-    try {
-      await AuthRepository.instance.sendPasswordResetEmail(email: email);
-      setState(() {
-        _infoMessage = 'Посилання для скидання пароля надіслано на $email';
-      });
-    } catch (e) {
-      setState(() => _errorMessage = e.toString());
-    } finally {
-      setState(() => _isLoading = false);
-    }
+    setState(() => _emailError = null);
+    context.read<AuthBloc>().add(PasswordResetRequested(email: email));
   }
 
   @override
@@ -66,51 +49,62 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
           const SizedBox(height: 24),
           AuthCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_infoMessage != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(_infoMessage!, style: const TextStyle(color: Colors.green)),
-                  ),
-                if (_errorMessage != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
-                  ),
-                AppTextField(
-                  label: 'Електронна пошта',
-                  controller: _emailController,
-                  prefixIcon: Icons.mail_outline,
-                  keyboardType: TextInputType.emailAddress,
-                  errorText: _emailError,
-                  helperText:
-                      'Система надішле захищений одноразовий токен доступу',
-                ),
-                const SizedBox(height: 20),
-                PrimaryButton(
-                  label: _isLoading ? 'Надсилання...' : 'Надіслати посилання',
-                  icon: Icons.send_outlined,
-                  onPressed: _isLoading ? null : _send,
-                ),
-                const SizedBox(height: 16),
-                Center(
-                  child: TextButton.icon(
-                    onPressed: () => Navigator.pushReplacementNamed(
-                        context, RouteNames.login),
-                    icon: const Icon(Icons.arrow_back,
-                        size: 18, color: AppColors.primary),
-                    label: const Text(
-                      'Повернутися до входу',
-                      style: TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w500,
+            child: BlocBuilder<AuthBloc, AuthState>(
+              builder: (context, state) {
+                final isLoading = state is AuthLoading;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (state is AuthPasswordResetSent)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Text(
+                          'Посилання для скидання пароля надіслано на ${state.email}',
+                          style: const TextStyle(color: AppColors.successText),
+                        ),
+                      ),
+                    if (state is AuthError)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Text(
+                          state.message,
+                          style: const TextStyle(color: AppColors.error),
+                        ),
+                      ),
+                    AppTextField(
+                      label: 'Електронна пошта',
+                      controller: _emailController,
+                      prefixIcon: Icons.mail_outline,
+                      keyboardType: TextInputType.emailAddress,
+                      errorText: _emailError,
+                      helperText:
+                          'Система надішле захищений одноразовий токен доступу',
+                    ),
+                    const SizedBox(height: 20),
+                    PrimaryButton(
+                      label: isLoading ? 'Надсилання...' : 'Надіслати посилання',
+                      icon: Icons.send_outlined,
+                      onPressed: isLoading ? null : _send,
+                    ),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: () => Navigator.pushReplacementNamed(
+                            context, RouteNames.login),
+                        icon: const Icon(Icons.arrow_back,
+                            size: 18, color: AppColors.primary),
+                        label: const Text(
+                          'Повернутися до входу',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
           const SizedBox(height: 24),

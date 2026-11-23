@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../features/auth/bloc/auth_bloc.dart';
 import '../../repositories/auth_repository.dart';
 import '../routes/route_names.dart';
 import '../theme/app_colors.dart';
+import '../theme/theme_cubit.dart';
 import 'tonal_button.dart';
 
 class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
@@ -18,21 +21,25 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     final displayName = user?.displayName?.trim() ?? '';
     final initials = displayName.isNotEmpty
         ? displayName
-              .substring(0, displayName.length >= 2 ? 2 : 1)
-              .toUpperCase()
+            .substring(0, displayName.length >= 2 ? 2 : 1)
+            .toUpperCase()
         : 'ОК';
     final photoUrl = user?.photoURL;
+    final themeMode = context.watch<ThemeCubit>().state;
 
     return AppBar(
       toolbarHeight: 72,
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.backgroundOf(context),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       titleSpacing: 16,
       title: Row(
         children: [
-          const Icon(Icons.volunteer_activism, color: AppColors.primary),
+          Icon(
+            Icons.volunteer_activism,
+            color: AppColors.isDark(context) ? AppColors.tonal : AppColors.primary,
+          ),
           const SizedBox(width: 10),
           Flexible(
             child: Text(
@@ -40,7 +47,9 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: compact ? 18 : 24,
-                color: AppColors.primary,
+                color: AppColors.isDark(context)
+                    ? AppColors.tonal
+                    : AppColors.primary,
               ),
             ),
           ),
@@ -48,8 +57,20 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
       ),
       actions: [
         IconButton(
-          onPressed: () {},
-          icon: const Icon(Icons.search, color: AppColors.textSecondary),
+          tooltip: 'Пошук заходів',
+          onPressed: () =>
+              Navigator.pushReplacementNamed(context, RouteNames.events),
+          icon: Icon(Icons.search, color: AppColors.textSecondaryOf(context)),
+        ),
+        IconButton(
+          tooltip: themeMode == ThemeMode.dark ? 'Світла тема' : 'Темна тема',
+          onPressed: () => context.read<ThemeCubit>().toggleTheme(),
+          icon: Icon(
+            themeMode == ThemeMode.dark
+                ? Icons.light_mode_outlined
+                : Icons.dark_mode_outlined,
+            color: AppColors.textSecondaryOf(context),
+          ),
         ),
         if (!compact) ...[
           const SizedBox(width: 4),
@@ -57,49 +78,41 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
             label: 'Створити',
             icon: Icons.add,
             compact: true,
-            onPressed: () {},
+            onPressed: () =>
+                Navigator.pushNamed(context, RouteNames.eventCreateEdit),
           ),
         ],
         const SizedBox(width: 12),
         IconButton(
           tooltip: 'Вийти',
-          onPressed: () => _signOut(context),
+          onPressed: () {
+            context.read<AuthBloc>().add(LogoutRequested());
+            Navigator.of(context)
+                .pushNamedAndRemoveUntil(RouteNames.login, (route) => false);
+          },
           icon: const Icon(Icons.logout, color: AppColors.textSecondary),
         ),
         const SizedBox(width: 4),
-        if (photoUrl != null && photoUrl.isNotEmpty)
-          ClipOval(
-            child: Image.network(
-              photoUrl,
-              width: 40,
-              height: 40,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  _fallbackAvatar(initials),
-            ),
-          )
-        else
-          _fallbackAvatar(initials),
+        InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () =>
+              Navigator.pushReplacementNamed(context, RouteNames.profile),
+          child: photoUrl != null && photoUrl.isNotEmpty
+              ? ClipOval(
+                  child: Image.network(
+                    photoUrl,
+                    width: 40,
+                    height: 40,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        _fallbackAvatar(initials),
+                  ),
+                )
+              : _fallbackAvatar(initials),
+        ),
         const SizedBox(width: 16),
       ],
     );
-  }
-
-  Future<void> _signOut(BuildContext context) async {
-    try {
-      await AuthRepository.instance.signOut();
-      if (!context.mounted) return;
-      Navigator.of(context)
-          .pushNamedAndRemoveUntil(RouteNames.login, (route) => false);
-    } catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Не вдалося вийти з акаунта: $error'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
   }
 
   Widget _fallbackAvatar(String initials) {

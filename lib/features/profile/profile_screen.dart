@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../repositories/auth_repository.dart';
 import '../../core/routes/route_names.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/widgets.dart';
+import './bloc/profile_bloc.dart';
 import './widgets/activity_card.dart';
 import './widgets/avatar_card.dart';
 import './widgets/password_requirements.dart';
@@ -16,7 +17,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final AuthRepository _authRepo = AuthRepository.instance;
   final _passwordFormKey = GlobalKey<FormState>();
   static const _predefinedAvatars = [
     'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTrvBWmIiCcAQlb80ExmGotyPdWn7wGGDcoqb-VBMoWWQ&s=10',
@@ -36,10 +36,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final user = _authRepo.currentUser;
-    _nameController = TextEditingController(text: user?.displayName ?? '');
-    _phoneController = TextEditingController(text: '+380 50 123 4567');
-    _emailController = TextEditingController(text: user?.email ?? '');
+    final bloc = context.read<ProfileBloc>()..add(LoadProfile());
+    final state = bloc.state;
+    _nameController = TextEditingController(text: state.displayName);
+    _phoneController = TextEditingController(text: state.phone);
+    _emailController = TextEditingController(text: state.email);
+    _birthDateController.text = state.birthDate;
   }
 
   static String _formatDate(DateTime date) {
@@ -81,9 +83,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _cancel() {
-    final user = _authRepo.currentUser;
+    final state = context.read<ProfileBloc>().state;
     setState(() {
-      _nameController.text = user?.displayName ?? '';
+      _nameController.text = state.displayName;
+      _phoneController.text = state.phone;
+      _birthDateController.text = state.birthDate;
       _currentPassword.clear();
       _newPassword.clear();
       _confirmPassword.clear();
@@ -110,7 +114,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // Модальне вікно для введення HTTPS-посилання на фото
   void _openPhotoDialog() {
     final urlController = TextEditingController(
-      text: _authRepo.currentUser?.photoURL ?? '',
+      text: context.read<ProfileBloc>().state.photoUrl ?? '',
     );
 
     showDialog(
@@ -206,27 +210,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // Оновлення посилання на фото через метод updateProfile в репозиторії
+  // Оновлення посилання на фото через ProfileBloc
   Future<void> _updatePhotoUrl(String url) async {
-    setState(() => _isLoading = true);
-    try {
-      await _authRepo.updateProfile(photoUrl: url);
-      if (!mounted) return;
-      setState(() {}); // Оновлюємо інтерфейс
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Фото профілю успішно оновлено!')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Помилка оновлення фото: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    context.read<ProfileBloc>().add(UpdateAvatarSubmitted(url));
   }
 
   Future<void> _save() async {
@@ -237,38 +223,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _newPassword.text.isNotEmpty ||
         _confirmPassword.text.isNotEmpty;
 
-    setState(() => _isLoading = true);
+    final bloc = context.read<ProfileBloc>();
 
-    try {
-      // Оновлюємо ім'я у Firebase Auth через репозиторій
-      await _authRepo.updateProfile(displayName: _nameController.text.trim());
-
-      // Зміна пароля (якщо заповнено)
-      if (wantsNewPassword) {
-        if (_currentPassword.text.isEmpty) {
-          throw 'Введіть поточний пароль для підтвердження зміни.';
-        }
-        await _authRepo.updatePassword(
-          newPassword: _newPassword.text.trim(),
-          currentPassword: _currentPassword.text.trim(),
-        );
-        _currentPassword.clear();
-        _newPassword.clear();
-        _confirmPassword.clear();
-      }
-
-      if (!mounted) return;
-      setState(() {});
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Зміни успішно збережено')));
-    } catch (e) {
-      if (!mounted) return;
+    if (wantsNewPassword && _currentPassword.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text('Введіть поточний пароль для підтвердження зміни.'),
+          backgroundColor: AppColors.error,
+        ),
       );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
+
+    bloc.add(
+      UpdateProfileSubmitted(
+        displayName: _nameController.text.trim(),
+        phone: _phoneController.text.trim(),
+        birthDate: _birthDateController.text.trim(),
+      ),
+    );
+
+    if (wantsNewPassword) {
+      bloc.add(
+        ChangePasswordSubmitted(
+          currentPassword: _currentPassword.text.trim(),
+          newPassword: _newPassword.text.trim(),
+        ),
+      );
+      _currentPassword.clear();
+      _newPassword.clear();
+      _confirmPassword.clear();
     }
   }
 
@@ -305,18 +289,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = _authRepo.currentUser;
-    final displayName =
-        user?.displayName != null && user!.displayName!.isNotEmpty
-        ? user.displayName!
-        : 'Користувач';
-    final initials = displayName.isNotEmpty
-        ? displayName.substring(0, 2).toUpperCase()
-        : 'ВЛ';
-    final photoUrl = user?.photoURL;
+    return BlocConsumer<ProfileBloc, ProfileState>(
+      listener: (context, state) {
+        if (state.successMessage != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(state.successMessage!)),
+          );
+        }
+        if (state.errorMessage != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(state.errorMessage!),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+      },
+      builder: (context, state) {
+        final displayName =
+            state.displayName.isNotEmpty ? state.displayName : 'Користувач';
+        final initials = displayName.length >= 2
+            ? displayName.substring(0, 2).toUpperCase()
+            : 'ВЛ';
+        final photoUrl = state.photoUrl;
 
-    return AppShell(
-      currentRoute: RouteNames.profile,
+        return AppShell(
+          currentRoute: RouteNames.profile,
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: LayoutBuilder(
@@ -390,6 +388,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           },
         ),
       ),
+    );
+      },
     );
   }
 
