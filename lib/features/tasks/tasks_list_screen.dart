@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -21,15 +22,19 @@ class TasksListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final eventTitle = eventId == null
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final allEvents = context.watch<EventsBloc>().state.events;
+    final currentEvent = eventId == null
         ? null
-        : context
-            .watch<EventsBloc>()
-            .state
-            .events
-            .where((e) => e.id == eventId)
-            .firstOrNull
-            ?.title;
+        : allEvents.where((e) => e.id == eventId).firstOrNull;
+    final eventTitle = currentEvent?.title;
+    final canCreateTask = eventId != null
+        ? (currentEvent != null &&
+            (currentEvent.createdBy == null ||
+                currentEvent.createdBy == currentUid))
+        : allEvents.any(
+            (e) => e.createdBy == null || e.createdBy == currentUid,
+          );
 
     return AppShell(
       currentRoute: RouteNames.tasks,
@@ -126,19 +131,21 @@ class TasksListScreen extends StatelessWidget {
                               .read<TasksBloc>()
                               .add(FilterTasksPriorityChanged(val)),
                         ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 190,
-                          child: PrimaryButton(
-                            label: 'Створити завдання',
-                            icon: Icons.add,
-                            onPressed: () => Navigator.pushNamed(
-                              context,
-                              RouteNames.taskCreateEdit,
-                              arguments: {'eventId': eventId},
+                        if (canCreateTask) ...[
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 190,
+                            child: PrimaryButton(
+                              label: 'Створити завдання',
+                              icon: Icons.add,
+                              onPressed: () => Navigator.pushNamed(
+                                context,
+                                RouteNames.taskCreateEdit,
+                                arguments: {'eventId': eventId},
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ],
@@ -445,18 +452,35 @@ class _TaskRowCard extends StatelessWidget {
                 bloc.add(DeleteTaskSubmitted(task.id));
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'todo', child: Text('Статус: До виконання')),
-              PopupMenuItem(
-                  value: 'inProgress', child: Text('Статус: В процесі')),
-              PopupMenuItem(value: 'done', child: Text('Статус: Виконано')),
-              PopupMenuDivider(),
-              PopupMenuItem(value: 'edit', child: Text('Редагувати')),
-              PopupMenuItem(
-                value: 'delete',
-                child: Text('Видалити', style: TextStyle(color: AppColors.error)),
-              ),
-            ],
+            itemBuilder: (_) {
+              final currentUid = FirebaseAuth.instance.currentUser?.uid;
+              final isOwner =
+                  task.createdBy == null || task.createdBy == currentUid;
+              return [
+                const PopupMenuItem(
+                  value: 'todo',
+                  child: Text('Статус: До виконання'),
+                ),
+                const PopupMenuItem(
+                  value: 'inProgress',
+                  child: Text('Статус: В процесі'),
+                ),
+                const PopupMenuItem(
+                  value: 'done',
+                  child: Text('Статус: Виконано'),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(value: 'edit', child: Text('Редагувати')),
+                if (isOwner)
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Text(
+                      'Видалити',
+                      style: TextStyle(color: AppColors.error),
+                    ),
+                  ),
+              ];
+            },
           ),
         ],
       ),

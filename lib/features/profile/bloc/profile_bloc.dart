@@ -1,7 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/models/participant_model.dart';
 import '../../../core/services/local_storage_service.dart';
 import '../../../repositories/auth_repository.dart';
+import '../../../repositories/users_repository.dart';
 
 // Події профілю
 abstract class ProfileEvent {}
@@ -81,7 +83,11 @@ class ProfileState {
 }
 
 class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
-  ProfileBloc(this._authRepository, this._storage) : super(const ProfileState()) {
+  ProfileBloc(
+    this._authRepository,
+    this._usersRepository,
+    this._storage,
+  ) : super(const ProfileState()) {
     on<LoadProfile>(_onLoad);
     on<UpdateProfileSubmitted>(_onUpdateProfile);
     on<UpdateAvatarSubmitted>(_onUpdateAvatar);
@@ -89,19 +95,66 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   }
 
   final AuthRepository _authRepository;
+  final UsersRepository _usersRepository;
   final LocalStorageService _storage;
 
-  void _onLoad(LoadProfile event, Emitter<ProfileState> emit) {
+  Future<void> _onLoad(LoadProfile event, Emitter<ProfileState> emit) async {
     final user = _authRepository.currentUser;
+    if (user == null) {
+      emit(
+        state.copyWith(
+          displayName: 'Волонтер',
+          email: '',
+          phone: _storage.getUserPhone(),
+          birthDate: _storage.getUserBirthDate(),
+        ),
+      );
+      return;
+    }
+
     emit(
       state.copyWith(
-        displayName: user?.displayName ?? 'Олена Ковальчук',
-        email: user?.email ?? '',
+        isLoading: true,
+        displayName: user.displayName ?? 'Волонтер',
+        email: user.email ?? '',
         phone: _storage.getUserPhone(),
         birthDate: _storage.getUserBirthDate(),
-        photoUrl: user?.photoURL,
+        photoUrl: user.photoURL,
       ),
     );
+
+    try {
+      final profile = await _usersRepository.ensureUserProfile(
+        uid: user.uid,
+        email: user.email ?? '',
+        fullName: user.displayName,
+        phone: _storage.getUserPhone(),
+        birthDate: _storage.getUserBirthDate(),
+        avatarUrl: user.photoURL,
+      );
+
+      emit(
+        state.copyWith(
+          isLoading: false,
+          displayName: profile.fullName,
+          email: profile.email.isNotEmpty ? profile.email : (user.email ?? ''),
+          phone: profile.phone.isNotEmpty
+              ? profile.phone
+              : _storage.getUserPhone(),
+          birthDate: profile.birthDate.isNotEmpty
+              ? profile.birthDate
+              : _storage.getUserBirthDate(),
+          photoUrl: profile.avatarUrl ?? user.photoURL,
+        ),
+      );
+    } catch (e) {
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: 'Не вдалося синхронізувати профіль: $e',
+        ),
+      );
+    }
   }
 
   Future<void> _onUpdateProfile(
@@ -113,7 +166,22 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       await _authRepository.updateProfile(displayName: event.displayName);
       await _storage.setUserPhone(event.phone);
       await _storage.setUserBirthDate(event.birthDate);
+
       final user = _authRepository.currentUser;
+      if (user != null) {
+        await _usersRepository.saveUserProfile(
+          ParticipantModel(
+            id: user.uid,
+            fullName: event.displayName,
+            phone: event.phone,
+            email: user.email ?? state.email,
+            birthDate: event.birthDate,
+            role: 'Координатор',
+            avatarUrl: state.photoUrl ?? user.photoURL,
+          ),
+        );
+      }
+
       emit(
         state.copyWith(
           isLoading: false,
@@ -136,6 +204,9 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     try {
       await _authRepository.updateProfile(photoUrl: event.photoUrl);
       final user = _authRepository.currentUser;
+      if (user != null) {
+        await _usersRepository.updateAvatarUrl(user.uid, event.photoUrl);
+      }
       emit(
         state.copyWith(
           isLoading: false,

@@ -1,120 +1,163 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../core/models/event_model.dart';
 import '../core/models/task_model.dart';
 
-class TasksRepository {
-  TasksRepository();
+abstract class TasksRepository {
+  Stream<List<TaskModel>> watchTasks({String? eventId});
+  Future<List<TaskModel>> getTasks({String? eventId});
+  Future<TaskModel> createTask(TaskModel task);
+  Future<TaskModel> updateTask(TaskModel task);
+  Future<void> deleteTask(String taskId);
+  Future<void> seedInitialDataIfEmpty(List<EventModel> events);
+}
 
-  final List<TaskModel> _tasks = [
-    TaskModel(
-      id: 'TSK-101',
-      eventId: 'EV-8821',
-      eventTitle: 'Логістика гуманітарної допомоги «Схід»',
-      title: 'Розвантаження палет з медикаментами',
-      description:
-          'Прийняти вантажівку на рампі А-2, перевірити пломби та розмістити палети у зоні карантинного зберігання.',
-      location: 'Сектор А-2 (Рампа)',
-      priority: TaskPriority.high,
-      status: TaskStatus.inProgress,
-      deadline: DateTime(2025, 11, 15, 14, 30),
-      assigneeId: 'u4',
-      assigneeName: 'Максим Б.',
-    ),
-    TaskModel(
-      id: 'TSK-102',
-      eventId: 'EV-8821',
-      eventTitle: 'Логістика гуманітарної допомоги «Схід»',
-      title: 'Формування 200 індивідуальних наборів',
-      description:
-          'Перевірити комплектацію за списком №4 (турнікети, гемостатичні бинти, оклюзійні наліпки) та запакувати в бокси.',
-      location: 'Стіл пакування №4',
-      priority: TaskPriority.high,
-      status: TaskStatus.todo,
-      deadline: DateTime(2025, 11, 15, 16, 0),
-      assigneeId: 'u1',
-      assigneeName: 'Олена К.',
-    ),
-    TaskModel(
-      id: 'TSK-103',
-      eventId: 'EV-8821',
-      eventTitle: 'Логістика гуманітарної допомоги «Схід»',
-      title: 'Маркування ящиків за категоріями',
-      description:
-          'Нанести кольорові стікери та штрих-коди на сформовані коробки перед завантаженням у транспорт.',
-      location: 'Головний ангар, ряд 3',
-      priority: TaskPriority.medium,
-      status: TaskStatus.inProgress,
-      deadline: DateTime(2025, 11, 15, 17, 30),
-      assigneeId: 'u3',
-      assigneeName: 'Ірина Ш.',
-    ),
-    TaskModel(
-      id: 'TSK-104',
-      eventId: 'EV-8821',
-      eventTitle: 'Логістика гуманітарної допомоги «Схід»',
-      title: 'Внесення залишків у реєстр складу',
-      description:
-          'Звірити залишки на полицях із електронною відомістю та підтвердити звіт координатору.',
-      location: 'Штабний термінал №1',
-      priority: TaskPriority.low,
-      status: TaskStatus.done,
-      deadline: DateTime(2025, 11, 15, 12, 45),
-      assigneeId: 'u6',
-      assigneeName: 'Дмитро К.',
-      completedAtLabel: 'Завершено 12:45',
-    ),
-    TaskModel(
-      id: 'TSK-105',
-      eventId: 'EV-8822',
-      eventTitle: 'Гуманітарний хаб: Сортування медикаментів',
-      title: 'Координація видачі гуманітарних наборів',
-      description:
-          'Організувати чергу та перевірити документи отримувачів згідно з відомістю.',
-      location: 'Пункт видачі №1',
-      priority: TaskPriority.high,
-      status: TaskStatus.inProgress,
-      deadline: DateTime(2025, 11, 15, 18, 0),
-      assigneeId: 'u2',
-      assigneeName: 'Андрій М.',
-    ),
-    TaskModel(
-      id: 'TSK-106',
-      eventId: 'EV-8823',
-      eventTitle: 'Збір теплого одягу для переселенців',
-      title: 'Складання списків волонтерів-водіїв',
-      description:
-          'Зібрати контакти водіїв з власним транспортом та узгодити маршрути доставки.',
-      location: 'Координаційний офіс',
-      priority: TaskPriority.medium,
-      status: TaskStatus.todo,
-      deadline: DateTime(2025, 11, 16, 12, 0),
-      assigneeId: 'u5',
-      assigneeName: 'Юлія Т.',
-    ),
-  ];
+class FirestoreTasksRepository implements TasksRepository {
+  FirestoreTasksRepository({
+    FirebaseFirestore? firestore,
+    FirebaseAuth? auth,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _auth = auth ?? FirebaseAuth.instance;
 
-  Future<List<TaskModel>> getTasks({String? eventId}) async {
-    await Future.delayed(const Duration(milliseconds: 160));
-    if (eventId == null) return List.unmodifiable(_tasks);
-    return _tasks.where((t) => t.eventId == eventId).toList();
-  }
+  final FirebaseFirestore _firestore;
+  final FirebaseAuth _auth;
 
-  Future<TaskModel> createTask(TaskModel task) async {
-    await Future.delayed(const Duration(milliseconds: 180));
-    final created = task.copyWith(id: 'TSK-${100 + _tasks.length + 1}');
-    _tasks.insert(0, created);
-    return created;
-  }
+  CollectionReference<Map<String, dynamic>> get _tasks =>
+      _firestore.collection('tasks');
 
-  Future<TaskModel> updateTask(TaskModel task) async {
-    await Future.delayed(const Duration(milliseconds: 160));
-    final index = _tasks.indexWhere((t) => t.id == task.id);
-    if (index != -1) {
-      _tasks[index] = task;
+  @override
+  Stream<List<TaskModel>> watchTasks({String? eventId}) {
+    final uid = _auth.currentUser?.uid;
+    Query<Map<String, dynamic>> query = _tasks.orderBy(
+      'updatedAt',
+      descending: true,
+    );
+    if (eventId != null) {
+      query = _tasks.where('eventId', isEqualTo: eventId);
     }
-    return task;
+    return query.snapshots().map((snapshot) {
+      final all = snapshot.docs.map(TaskModel.fromFirestore).toList();
+      if (uid == null) return all;
+      return all
+          .where((t) => t.assigneeId == uid || t.createdBy == uid)
+          .toList();
+    });
   }
 
+  @override
+  Future<List<TaskModel>> getTasks({String? eventId}) async {
+    final uid = _auth.currentUser?.uid;
+    Query<Map<String, dynamic>> query = _tasks.orderBy(
+      'updatedAt',
+      descending: true,
+    );
+    if (eventId != null) {
+      query = _tasks.where('eventId', isEqualTo: eventId);
+    }
+    final snapshot = await query.get();
+    final all = snapshot.docs.map(TaskModel.fromFirestore).toList();
+    if (uid == null) return all;
+    return all
+        .where((t) => t.assigneeId == uid || t.createdBy == uid)
+        .toList();
+  }
+
+  @override
+  Future<TaskModel> createTask(TaskModel task) async {
+    final uid = _auth.currentUser?.uid;
+    final toSave = task.copyWith(
+      createdBy: task.createdBy ?? uid,
+      updatedAt: DateTime.now(),
+    );
+    final docRef = await _tasks.add(toSave.toMap());
+    return toSave.copyWith(id: docRef.id);
+  }
+
+  @override
+  Future<TaskModel> updateTask(TaskModel task) async {
+    final updated = task.copyWith(updatedAt: DateTime.now());
+    await _tasks.doc(task.id).set(updated.toMap(), SetOptions(merge: true));
+    return updated;
+  }
+
+  @override
   Future<void> deleteTask(String taskId) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-    _tasks.removeWhere((t) => t.id == taskId);
+    await _tasks.doc(taskId).delete();
+  }
+
+  @override
+  Future<void> seedInitialDataIfEmpty(List<EventModel> events) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || events.isEmpty) return;
+
+    final existing = await _tasks.limit(1).get();
+    if (existing.docs.isNotEmpty) return;
+
+    final primaryEvent = events.first;
+    final secondEvent = events.length > 1 ? events[1] : primaryEvent;
+    final assigneeName =
+        _auth.currentUser?.displayName?.isNotEmpty == true
+            ? _auth.currentUser!.displayName!
+            : 'Волонтер';
+
+    final initialTasks = [
+      TaskModel(
+        id: '',
+        eventId: primaryEvent.id,
+        eventTitle: primaryEvent.title,
+        title: 'Розвантаження палет з медикаментами',
+        description:
+            'Прийняти вантажівку на рампі А-2, перевірити пломби та розмістити палети у зоні карантинного зберігання.',
+        location: 'Сектор А-2 (Рампа)',
+        priority: TaskPriority.high,
+        status: TaskStatus.inProgress,
+        deadline: DateTime(2026, 12, 15, 14, 30),
+        assigneeId: uid,
+        assigneeName: assigneeName,
+        createdBy: uid,
+        updatedAt: DateTime.now(),
+      ),
+      TaskModel(
+        id: '',
+        eventId: primaryEvent.id,
+        eventTitle: primaryEvent.title,
+        title: 'Формування 200 індивідуальних наборів',
+        description:
+            'Перевірити комплектацію за списком №4 (турнікети, гемостатичні бинти, оклюзійні наліпки) та запакувати в бокси.',
+        location: 'Стіл пакування №4',
+        priority: TaskPriority.high,
+        status: TaskStatus.todo,
+        deadline: DateTime(2026, 12, 15, 16, 0),
+        assigneeId: uid,
+        assigneeName: assigneeName,
+        createdBy: uid,
+        updatedAt: DateTime.now().subtract(const Duration(minutes: 5)),
+      ),
+      TaskModel(
+        id: '',
+        eventId: secondEvent.id,
+        eventTitle: secondEvent.title,
+        title: 'Внесення залишків у реєстр складу',
+        description:
+            'Звірити залишки на полицях із електронною відомістю та підтвердити звіт координатору.',
+        location: 'Штабний термінал №1',
+        priority: TaskPriority.low,
+        status: TaskStatus.done,
+        deadline: DateTime(2026, 12, 18, 12, 45),
+        assigneeId: uid,
+        assigneeName: assigneeName,
+        completedAtLabel: 'Завершено 12:45',
+        createdBy: uid,
+        updatedAt: DateTime.now().subtract(const Duration(minutes: 10)),
+      ),
+    ];
+
+    final batch = _firestore.batch();
+    for (final task in initialTasks) {
+      final docRef = _tasks.doc();
+      batch.set(docRef, task.toMap());
+    }
+    await batch.commit();
   }
 }

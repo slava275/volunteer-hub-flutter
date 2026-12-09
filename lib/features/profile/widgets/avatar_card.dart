@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -34,13 +35,21 @@ class AvatarCard extends StatelessWidget {
                   Center(
                     child: photoUrl != null && photoUrl!.isNotEmpty
                         ? ClipOval(
-                            child: Image.network(
-                              photoUrl!,
+                            child: CachedNetworkImage(
+                              imageUrl: photoUrl!,
                               width: 112,
                               height: 112,
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  _fallbackAvatar(),
+                              placeholder: (_, _) => const SizedBox(
+                                width: 112,
+                                height: 112,
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                              errorWidget: (_, _, _) => _fallbackAvatar(),
                             ),
                           )
                         : Container(

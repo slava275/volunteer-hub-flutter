@@ -1,10 +1,15 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/models/event_model.dart';
 import '../../core/routes/route_names.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/widgets.dart';
+import '../media/bloc/media_upload_bloc.dart';
+import '../profile/bloc/profile_bloc.dart';
 import 'bloc/events_bloc.dart';
 
 class EventCreateEditScreen extends StatefulWidget {
@@ -100,11 +105,42 @@ class _EventCreateEditScreenState extends State<EventCreateEditScreen> {
     });
   }
 
+  Future<void> _pickAndUploadCover() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    context.read<MediaUploadBloc>().add(
+      UploadImageRequested(
+        bytes: bytes,
+        folder: 'events',
+        fileName: picked.name,
+        targetKey: 'event_cover',
+      ),
+    );
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final maxVolunteers = int.tryParse(_volunteersController.text.trim()) ?? 20;
     final minAge = int.tryParse(_minAgeController.text.trim()) ?? 18;
     final cover = _coverUrlController.text.trim();
+    final user = FirebaseAuth.instance.currentUser;
+    final uid = user?.uid;
+    final profileState = context.read<ProfileBloc>().state;
+    final currentUserName = profileState.displayName.trim().isNotEmpty
+        ? profileState.displayName.trim()
+        : (user?.displayName?.trim().isNotEmpty == true
+            ? user!.displayName!.trim()
+            : (user?.email?.split('@').first ?? 'Волонтер'));
+    final currentUserPhone = profileState.phone.trim().isNotEmpty
+        ? profileState.phone.trim()
+        : '+38 (044) 234-56-78';
 
     final model = EventModel(
       id: widget.existingEvent?.id ?? '',
@@ -121,7 +157,13 @@ class _EventCreateEditScreenState extends State<EventCreateEditScreen> {
       maxVolunteers: maxVolunteers,
       minAge: minAge,
       coverImageUrl: cover.isEmpty ? null : cover,
-      participantIds: widget.existingEvent?.participantIds ?? const ['u1'],
+      coordinatorName:
+          widget.existingEvent?.coordinatorName ?? currentUserName,
+      coordinatorPhone:
+          widget.existingEvent?.coordinatorPhone ?? currentUserPhone,
+      participantIds:
+          widget.existingEvent?.participantIds ?? [?uid],
+      createdBy: widget.existingEvent?.createdBy ?? uid,
     );
 
     final bloc = context.read<EventsBloc>();
@@ -366,11 +408,102 @@ class _EventCreateEditScreenState extends State<EventCreateEditScreen> {
                               : null,
                         ),
                         const SizedBox(height: 16),
-                        AppTextField(
-                          label: 'Посилання на обкладинку (URL)',
-                          controller: _coverUrlController,
-                          prefixIcon: Icons.image_outlined,
-                          hintText: 'https://...',
+                        BlocConsumer<MediaUploadBloc, MediaUploadState>(
+                          listener: (context, mediaState) {
+                            if (mediaState is MediaUploadSuccess &&
+                                mediaState.targetKey == 'event_cover') {
+                              setState(() {
+                                _coverUrlController.text =
+                                    mediaState.downloadUrl;
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Обкладинку завантажено у Supabase Storage',
+                                  ),
+                                ),
+                              );
+                              context.read<MediaUploadBloc>().add(
+                                ResetMediaUpload(),
+                              );
+                            } else if (mediaState is MediaUploadFailure &&
+                                mediaState.targetKey == 'event_cover') {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(mediaState.message),
+                                  backgroundColor: AppColors.error,
+                                ),
+                              );
+                              context.read<MediaUploadBloc>().add(
+                                ResetMediaUpload(),
+                              );
+                            }
+                          },
+                          builder: (context, mediaState) {
+                            final uploading =
+                                mediaState is MediaUploadInProgress &&
+                                mediaState.targetKey == 'event_cover';
+                            final coverUrl = _coverUrlController.text.trim();
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (coverUrl.isNotEmpty) ...[
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: CachedNetworkImage(
+                                      imageUrl: coverUrl,
+                                      height: 160,
+                                      width: double.infinity,
+                                      fit: BoxFit.cover,
+                                      placeholder: (_, _) => const SizedBox(
+                                        height: 160,
+                                        child: Center(
+                                          child: CircularProgressIndicator(),
+                                        ),
+                                      ),
+                                      errorWidget: (_, _, _) => Container(
+                                        height: 100,
+                                        color: AppColors.fieldFill,
+                                        alignment: Alignment.center,
+                                        child: const Text(
+                                          'Не вдалося завантажити превʼю зображення',
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Expanded(
+                                      child: AppTextField(
+                                        label: 'Посилання на обкладинку (URL)',
+                                        controller: _coverUrlController,
+                                        prefixIcon: Icons.image_outlined,
+                                        hintText: 'https://...',
+                                        onChanged: (_) => setState(() {}),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    SizedBox(
+                                      height: 52,
+                                      child: TonalButton(
+                                        label: uploading
+                                            ? 'Завантаження...'
+                                            : 'Завантажити файл',
+                                        icon: Icons.cloud_upload_outlined,
+                                        onPressed: uploading
+                                            ? null
+                                            : _pickAndUploadCover,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 24),
                         Row(

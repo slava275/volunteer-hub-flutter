@@ -1,9 +1,12 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/routes/route_names.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/widgets.dart';
+import '../media/bloc/media_upload_bloc.dart';
 import './bloc/profile_bloc.dart';
 import './widgets/activity_card.dart';
 import './widgets/avatar_card.dart';
@@ -111,7 +114,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  // Модальне вікно для введення HTTPS-посилання на фото
+  Future<void> _pickAndUploadAvatar() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1024,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'anonymous';
+    context.read<MediaUploadBloc>().add(
+      UploadImageRequested(
+        bytes: bytes,
+        folder: 'avatars/$uid',
+        fileName: picked.name,
+        targetKey: 'avatar',
+      ),
+    );
+  }
+
+  // Модальне вікно для завантаження фото у Supabase Storage або вибору URL
   void _openPhotoDialog() {
     final urlController = TextEditingController(
       text: context.read<ProfileBloc>().state.photoUrl ?? '',
@@ -119,15 +143,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, dialogSetState) => AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, dialogSetState) => AlertDialog(
           title: const Text('Зміна фото профілю'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Оберіть готовий аватар:'),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    _pickAndUploadAvatar();
+                  },
+                  icon: const Icon(Icons.cloud_upload_outlined),
+                  label: const Text('Завантажити файл у Supabase Storage'),
+                ),
+                const SizedBox(height: 20),
+                const Text('Або оберіть готовий аватар:'),
                 const SizedBox(height: 12),
                 Wrap(
                   alignment: WrapAlignment.center,
@@ -161,13 +194,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Скасувати'),
             ),
             ElevatedButton(
               onPressed: () async {
                 final newUrl = urlController.text.trim();
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
                 if (newUrl.isNotEmpty) {
                   await _updatePhotoUrl(newUrl);
                 }
@@ -289,51 +322,104 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<ProfileBloc, ProfileState>(
-      listener: (context, state) {
-        if (state.successMessage != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(state.successMessage!)),
+    final isUploadingAvatar = context.select<MediaUploadBloc, bool>(
+      (bloc) =>
+          bloc.state is MediaUploadInProgress &&
+          (bloc.state as MediaUploadInProgress).targetKey == 'avatar',
+    );
+
+    return BlocListener<MediaUploadBloc, MediaUploadState>(
+      listener: (context, mediaState) {
+        if (mediaState is MediaUploadSuccess &&
+            mediaState.targetKey == 'avatar') {
+          context.read<ProfileBloc>().add(
+            UpdateAvatarSubmitted(mediaState.downloadUrl),
           );
-        }
-        if (state.errorMessage != null) {
+          context.read<MediaUploadBloc>().add(ResetMediaUpload());
+        } else if (mediaState is MediaUploadFailure &&
+            mediaState.targetKey == 'avatar') {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(state.errorMessage!),
+              content: Text(mediaState.message),
               backgroundColor: AppColors.error,
             ),
           );
+          context.read<MediaUploadBloc>().add(ResetMediaUpload());
         }
       },
-      builder: (context, state) {
-        final displayName =
-            state.displayName.isNotEmpty ? state.displayName : 'Користувач';
-        final initials = displayName.length >= 2
-            ? displayName.substring(0, 2).toUpperCase()
-            : 'ВЛ';
-        final photoUrl = state.photoUrl;
+      child: BlocConsumer<ProfileBloc, ProfileState>(
+        listener: (context, state) {
+          if (!state.isLoading) {
+            if (_nameController.text != state.displayName &&
+                state.displayName.isNotEmpty) {
+              _nameController.text = state.displayName;
+            }
+            if (_emailController.text != state.email &&
+                state.email.isNotEmpty) {
+              _emailController.text = state.email;
+            }
+            if (_phoneController.text != state.phone &&
+                state.phone.isNotEmpty) {
+              _phoneController.text = state.phone;
+            }
+            if (_birthDateController.text != state.birthDate &&
+                state.birthDate.isNotEmpty) {
+              _birthDateController.text = state.birthDate;
+            }
+          }
+          if (state.successMessage != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(state.successMessage!)),
+            );
+          }
+          if (state.errorMessage != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.errorMessage!),
+                backgroundColor: AppColors.error,
+              ),
+            );
+          }
+        },
+        builder: (context, state) {
+          final displayName =
+              state.displayName.isNotEmpty ? state.displayName : 'Користувач';
+          final initials = displayName.length >= 2
+              ? displayName.substring(0, 2).toUpperCase()
+              : 'ВЛ';
+          final photoUrl = state.photoUrl;
 
-        return AppShell(
-          currentRoute: RouteNames.profile,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 900;
+          return AppShell(
+            currentRoute: RouteNames.profile,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 900;
 
-            final left = Column(
-              children: [
-                Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    AvatarCard(
-                      name: displayName,
-                      initials: initials,
-                      photoUrl: photoUrl,
-                      onChangePhoto: _openPhotoDialog,
-                    ),
-                  ],
-                ),
+                  final left = Column(
+                    children: [
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          AvatarCard(
+                            name: displayName,
+                            initials: initials,
+                            photoUrl: photoUrl,
+                            onChangePhoto:
+                                isUploadingAvatar ? null : _openPhotoDialog,
+                          ),
+                          if (isUploadingAvatar)
+                            const Positioned.fill(
+                              child: ColoredBox(
+                                color: Color(0x66FFFFFF),
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                 const SizedBox(height: 16),
                 const ActivityCard(
                   hoursLabel: '142 год',
@@ -389,7 +475,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
-      },
+        },
+      ),
     );
   }
 

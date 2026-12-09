@@ -4,6 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/routes/route_names.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/widgets.dart';
+import '../events/bloc/events_bloc.dart';
+import '../profile/bloc/profile_bloc.dart';
+import '../tasks/bloc/tasks_bloc.dart';
 import 'bloc/auth_bloc.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -42,6 +45,9 @@ class _LoginScreenState extends State<LoginScreen> {
         child: BlocConsumer<AuthBloc, AuthState>(
           listener: (context, state) {
             if (state is AuthAuthenticated) {
+              context.read<ProfileBloc>().add(LoadProfile());
+              context.read<EventsBloc>().add(LoadEvents());
+              context.read<TasksBloc>().add(LoadTasks());
               Navigator.pushReplacementNamed(context, RouteNames.dashboard);
             }
           },

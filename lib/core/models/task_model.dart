@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 enum TaskPriority { low, medium, high }
 
 enum TaskStatus { todo, inProgress, done }
@@ -17,6 +19,8 @@ class TaskModel {
     this.assigneeName,
     this.assigneeAvatarUrl,
     this.completedAtLabel,
+    this.createdBy,
+    this.updatedAt,
   });
 
   final String id;
@@ -32,6 +36,76 @@ class TaskModel {
   final String? assigneeName;
   final String? assigneeAvatarUrl;
   final String? completedAtLabel;
+  final String? createdBy;
+  final DateTime? updatedAt;
+
+  factory TaskModel.fromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final data = doc.data() ?? <String, dynamic>{};
+    return TaskModel.fromMap(doc.id, data);
+  }
+
+  factory TaskModel.fromMap(String id, Map<String, dynamic> map) {
+    return TaskModel(
+      id: id,
+      eventId: (map['eventId'] as String?) ?? '',
+      eventTitle: (map['eventTitle'] as String?) ?? '',
+      title: (map['title'] as String?) ?? '',
+      description: (map['description'] as String?) ?? '',
+      location: (map['location'] as String?) ?? '',
+      priority: _parsePriority(map['priority'] as String?),
+      status: _parseStatus(map['status'] as String?),
+      deadline: _parseDateTime(map['deadline']) ?? DateTime.now(),
+      assigneeId: map['assigneeId'] as String?,
+      assigneeName: map['assigneeName'] as String?,
+      assigneeAvatarUrl: map['assigneeAvatarUrl'] as String?,
+      completedAtLabel: map['completedAtLabel'] as String?,
+      createdBy: map['createdBy'] as String?,
+      updatedAt: _parseDateTime(map['updatedAt']),
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'eventId': eventId,
+      'eventTitle': eventTitle,
+      'title': title,
+      'description': description,
+      'location': location,
+      'priority': priority.name,
+      'status': status.name,
+      'deadline': Timestamp.fromDate(deadline),
+      'assigneeId': assigneeId,
+      'assigneeName': assigneeName,
+      'assigneeAvatarUrl': assigneeAvatarUrl,
+      'completedAtLabel': completedAtLabel,
+      if (createdBy != null) 'createdBy': createdBy,
+      'updatedAt': Timestamp.fromDate(updatedAt ?? DateTime.now()),
+    };
+  }
+
+  static DateTime? _parseDateTime(dynamic value) {
+    if (value == null) return null;
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
+    return null;
+  }
+
+  static TaskPriority _parsePriority(String? value) {
+    for (final p in TaskPriority.values) {
+      if (p.name == value) return p;
+    }
+    return TaskPriority.medium;
+  }
+
+  static TaskStatus _parseStatus(String? value) {
+    for (final s in TaskStatus.values) {
+      if (s.name == value) return s;
+    }
+    return TaskStatus.todo;
+  }
 
   TaskModel copyWith({
     String? id,
@@ -47,6 +121,8 @@ class TaskModel {
     String? assigneeName,
     String? assigneeAvatarUrl,
     String? completedAtLabel,
+    String? createdBy,
+    DateTime? updatedAt,
   }) {
     return TaskModel(
       id: id ?? this.id,
@@ -62,6 +138,8 @@ class TaskModel {
       assigneeName: assigneeName ?? this.assigneeName,
       assigneeAvatarUrl: assigneeAvatarUrl ?? this.assigneeAvatarUrl,
       completedAtLabel: completedAtLabel ?? this.completedAtLabel,
+      createdBy: createdBy ?? this.createdBy,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 }

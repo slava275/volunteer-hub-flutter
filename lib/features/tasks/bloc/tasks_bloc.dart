@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/models/task_model.dart';
+import '../../../repositories/events_repository.dart';
 import '../../../repositories/tasks_repository.dart';
 
 // Події завдань
@@ -68,12 +69,16 @@ class TasksState {
 
   int countByStatus(TaskStatus status, {String? eventId}) {
     return tasks
-        .where((t) => (eventId == null || t.eventId == eventId) && t.status == status)
+        .where(
+          (t) =>
+              (eventId == null || t.eventId == eventId) && t.status == status,
+        )
         .length;
   }
 
   double progressForEvent({String? eventId}) {
-    final scoped = tasks.where((t) => eventId == null || t.eventId == eventId).toList();
+    final scoped =
+        tasks.where((t) => eventId == null || t.eventId == eventId).toList();
     if (scoped.isEmpty) return 0;
     final doneCount = scoped.where((t) => t.status == TaskStatus.done).length;
     return doneCount / scoped.length;
@@ -103,7 +108,8 @@ class TasksState {
 }
 
 class TasksBloc extends Bloc<TasksEvent, TasksState> {
-  TasksBloc(this._repository) : super(const TasksState()) {
+  TasksBloc(this._repository, this._eventsRepository)
+    : super(const TasksState()) {
     on<LoadTasks>(_onLoad);
     on<FilterTasksPriorityChanged>(
       (event, emit) => emit(
@@ -120,6 +126,7 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
   }
 
   final TasksRepository _repository;
+  final EventsRepository _eventsRepository;
 
   Future<void> _onLoad(LoadTasks event, Emitter<TasksState> emit) async {
     emit(
@@ -130,7 +137,14 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
       ),
     );
     try {
-      final tasks = await _repository.getTasks();
+      var tasks = await _repository.getTasks();
+      if (tasks.isEmpty) {
+        final events = await _eventsRepository.getEvents();
+        if (events.isNotEmpty) {
+          await _repository.seedInitialDataIfEmpty(events);
+          tasks = await _repository.getTasks();
+        }
+      }
       emit(state.copyWith(isLoading: false, tasks: tasks));
     } catch (e) {
       emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
@@ -149,7 +163,7 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
         state.copyWith(
           isLoading: false,
           tasks: tasks,
-          actionMessage: 'Завдання створено',
+          actionMessage: 'Завдання створено у Cloud Firestore',
         ),
       );
     } catch (e) {
@@ -183,19 +197,24 @@ class TasksBloc extends Bloc<TasksEvent, TasksState> {
   ) async {
     final index = state.tasks.indexWhere((t) => t.id == event.taskId);
     if (index == -1) return;
-    final current = state.tasks[index];
-    final updated = current.copyWith(
-      status: event.status,
-      completedAtLabel: event.status == TaskStatus.done ? 'Завершено щойно' : null,
-    );
-    await _repository.updateTask(updated);
-    final tasks = await _repository.getTasks();
-    emit(
-      state.copyWith(
-        tasks: tasks,
-        actionMessage: 'Статус завдання оновлено',
-      ),
-    );
+    try {
+      final current = state.tasks[index];
+      final updated = current.copyWith(
+        status: event.status,
+        completedAtLabel:
+            event.status == TaskStatus.done ? 'Завершено щойно' : null,
+      );
+      await _repository.updateTask(updated);
+      final tasks = await _repository.getTasks();
+      emit(
+        state.copyWith(
+          tasks: tasks,
+          actionMessage: 'Статус завдання оновлено',
+        ),
+      );
+    } catch (e) {
+      emit(state.copyWith(errorMessage: e.toString()));
+    }
   }
 
   Future<void> _onDelete(

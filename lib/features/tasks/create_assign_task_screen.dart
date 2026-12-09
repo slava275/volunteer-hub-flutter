@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -103,7 +104,7 @@ class _CreateAssignTaskScreenState extends State<CreateAssignTaskScreen> {
         participants.where((p) => p.id == _selectedAssigneeId).firstOrNull;
     final task = TaskModel(
       id: widget.existingTask?.id ?? '',
-      eventId: _selectedEventId ?? 'EV-8821',
+      eventId: _selectedEventId ?? '',
       eventTitle: eventTitle,
       title: _titleController.text.trim(),
       description: _descriptionController.text.trim(),
@@ -113,6 +114,9 @@ class _CreateAssignTaskScreenState extends State<CreateAssignTaskScreen> {
       deadline: _deadline,
       assigneeId: assignee?.id,
       assigneeName: assignee?.fullName,
+      createdBy:
+          widget.existingTask?.createdBy ??
+          FirebaseAuth.instance.currentUser?.uid,
     );
 
     final bloc = context.read<TasksBloc>();
@@ -126,8 +130,16 @@ class _CreateAssignTaskScreenState extends State<CreateAssignTaskScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
     final eventsState = context.watch<EventsBloc>().state;
-    final events = eventsState.events;
+    final events = eventsState.events
+        .where(
+          (e) =>
+              e.createdBy == null ||
+              e.createdBy == currentUid ||
+              (_isEditing && e.id == widget.existingTask?.eventId),
+        )
+        .toList();
     final participants = eventsState.participants;
 
     if (events.isEmpty) {

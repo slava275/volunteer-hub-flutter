@@ -64,7 +64,8 @@ class EventsState {
     final q = searchQuery.trim().toLowerCase();
     return events.where((e) {
       final matchesStatus = statusFilter == null || e.status == statusFilter;
-      final matchesQuery = q.isEmpty ||
+      final matchesQuery =
+          q.isEmpty ||
           e.title.toLowerCase().contains(q) ||
           e.location.toLowerCase().contains(q) ||
           e.category.toLowerCase().contains(q);
@@ -125,6 +126,7 @@ class EventsBloc extends Bloc<EventsEvent, EventsState> {
   Future<void> _onLoad(LoadEvents event, Emitter<EventsState> emit) async {
     emit(state.copyWith(isLoading: true));
     try {
+      await _repository.seedInitialDataIfEmpty();
       final events = await _repository.getEvents();
       final participants = await _repository.getAllParticipants();
       emit(
@@ -147,11 +149,13 @@ class EventsBloc extends Bloc<EventsEvent, EventsState> {
     try {
       await _repository.createEvent(event.event);
       final events = await _repository.getEvents();
+      final participants = await _repository.getAllParticipants();
       emit(
         state.copyWith(
           isLoading: false,
           events: events,
-          actionMessage: 'Захід успішно створено',
+          participants: participants,
+          actionMessage: 'Захід успішно створено у Cloud Firestore',
         ),
       );
     } catch (e) {
@@ -204,13 +208,17 @@ class EventsBloc extends Bloc<EventsEvent, EventsState> {
     Emitter<EventsState> emit,
   ) async {
     try {
-      final updated =
-          await _repository.toggleParticipation(event.eventId, event.userId);
+      final updated = await _repository.toggleParticipation(
+        event.eventId,
+        event.userId,
+      );
       final events = await _repository.getEvents();
+      final participants = await _repository.getAllParticipants();
       final joined = updated.participantIds.contains(event.userId);
       emit(
         state.copyWith(
           events: events,
+          participants: participants,
           actionMessage: joined
               ? 'Ви приєдналися до заходу як учасник'
               : 'Ви скасували участь у заході',

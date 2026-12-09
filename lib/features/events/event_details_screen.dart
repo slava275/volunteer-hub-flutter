@@ -1,3 +1,5 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -122,7 +124,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               .state
               .tasksForEvent(event.id)
               .length;
-          final isParticipant = event.participantIds.contains('u1');
+          final currentUserId =
+              FirebaseAuth.instance.currentUser?.uid ?? 'u1';
+          final isParticipant = event.participantIds.contains(currentUserId);
+          final isOwner =
+              event.createdBy == null || event.createdBy == currentUserId;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -135,6 +141,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                   event,
                   tasksCount,
                   isParticipant,
+                  isOwner,
                 );
 
                 return Column(
@@ -204,10 +211,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
               children: [
                 if (event.coverImageUrl != null &&
                     event.coverImageUrl!.isNotEmpty)
-                  Image.network(
-                    event.coverImageUrl!,
+                  CachedNetworkImage(
+                    imageUrl: event.coverImageUrl!,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _bannerPlaceholder(),
+                    placeholder: (_, _) => const Center(
+                      child: CircularProgressIndicator(color: Colors.white),
+                    ),
+                    errorWidget: (_, _, _) => _bannerPlaceholder(),
                   )
                 else
                   _bannerPlaceholder(),
@@ -403,6 +413,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
     EventModel event,
     int tasksCount,
     bool isParticipant,
+    bool isOwner,
   ) {
     final freeSlots =
         (event.maxVolunteers - event.participantsCount).clamp(0, event.maxVolunteers);
@@ -536,12 +547,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                 icon: isParticipant
                     ? Icons.person_remove_outlined
                     : Icons.person_add_alt_1_outlined,
-                onPressed: () => context.read<EventsBloc>().add(
-                      ToggleEventParticipation(
-                        eventId: event.id,
-                        userId: 'u1',
-                      ),
-                    ),
+                onPressed: () {
+                  final uid = FirebaseAuth.instance.currentUser?.uid ?? 'u1';
+                  context.read<EventsBloc>().add(
+                        ToggleEventParticipation(
+                          eventId: event.id,
+                          userId: uid,
+                        ),
+                      );
+                },
               ),
               const SizedBox(height: 16),
               const Divider(),
@@ -555,48 +569,57 @@ class _EventDetailsScreenState extends State<EventDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              PrimaryButton(
-                label: 'Додати завдання',
-                icon: Icons.add_task,
-                onPressed: () => Navigator.pushNamed(
-                  context,
-                  RouteNames.taskCreateEdit,
-                  arguments: {'eventId': event.id},
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TonalButton(
-                      label: 'Редагувати',
-                      icon: Icons.edit_outlined,
-                      onPressed: () => Navigator.pushNamed(
-                        context,
-                        RouteNames.eventCreateEdit,
-                        arguments: event,
-                      ),
-                    ),
+              if (isOwner) ...[
+                PrimaryButton(
+                  label: 'Додати завдання',
+                  icon: Icons.add_task,
+                  onPressed: () => Navigator.pushNamed(
+                    context,
+                    RouteNames.taskCreateEdit,
+                    arguments: {'eventId': event.id},
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.error,
-                        backgroundColor: AppColors.errorField,
-                        side: BorderSide.none,
-                        minimumSize: const Size(0, 48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TonalButton(
+                        label: 'Редагувати',
+                        icon: Icons.edit_outlined,
+                        onPressed: () => Navigator.pushNamed(
+                          context,
+                          RouteNames.eventCreateEdit,
+                          arguments: event,
                         ),
                       ),
-                      onPressed: () => _confirmDelete(context, event),
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Видалити'),
                     ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          backgroundColor: AppColors.errorField,
+                          side: BorderSide.none,
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => _confirmDelete(context, event),
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Видалити'),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else
+                const Text(
+                  'Додавати завдання, редагувати або видаляти захід може лише його автор.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
                   ),
-                ],
-              ),
+                ),
             ],
           ),
         ),
