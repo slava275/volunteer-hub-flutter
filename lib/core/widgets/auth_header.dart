@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_config.dart';
 import '../theme/app_colors.dart';
 
 class AuthHeader extends StatelessWidget {
@@ -34,6 +35,25 @@ class AuthHeader extends StatelessWidget {
           child: Icon(icon, size: 24, color: iconColor),
         ),
         const SizedBox(height: 8),
+        if (AppConfig.current.isDev) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.deepOrange.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.deepOrange),
+            ),
+            child: Text(
+              '${AppConfig.current.envLabel} • Логування увімкнено',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: Colors.deepOrange,
+              ),
+            ),
+          ),
+        ],
         Text.rich(
           TextSpan(
             style: const TextStyle(

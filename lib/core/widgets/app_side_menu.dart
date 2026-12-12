@@ -8,8 +8,7 @@ class _MenuItem {
 
   final String label;
   final IconData icon;
-
-  final String? route;
+  final String route;
 }
 
 class AppSideMenu extends StatelessWidget {
@@ -20,34 +19,26 @@ class AppSideMenu extends StatelessWidget {
   });
 
   final String currentRoute;
-
   final bool showStatus;
 
   static const _items = [
     _MenuItem('Головна', Icons.dashboard_outlined, RouteNames.dashboard),
-    _MenuItem('Заходи', Icons.event_outlined, null),
-    _MenuItem('Завдання', Icons.task_alt, null),
+    _MenuItem('Заходи', Icons.event_outlined, RouteNames.events),
+    _MenuItem('Завдання', Icons.task_alt, RouteNames.tasks),
     _MenuItem('Профіль', Icons.person_outline, RouteNames.profile),
   ];
 
   void _onTap(BuildContext context, _MenuItem item) {
     Scaffold.maybeOf(context)?.closeDrawer();
-
-    if (item.route == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Розділ у розробці')),
-      );
-      return;
-    }
     if (item.route != currentRoute) {
-      Navigator.pushReplacementNamed(context, item.route!);
+      Navigator.pushReplacementNamed(context, item.route);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: AppColors.sideMenu,
+      color: AppColors.sideMenuOf(context),
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
@@ -93,7 +84,9 @@ class _MenuTile extends StatelessWidget {
               Icon(
                 item.icon,
                 size: 22,
-                color: selected ? AppColors.primary : AppColors.textSecondary,
+                color: selected
+                    ? AppColors.primary
+                    : AppColors.textSecondaryOf(context),
               ),
               const SizedBox(width: 16),
               Text(
@@ -101,7 +94,9 @@ class _MenuTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected ? AppColors.primary : AppColors.textSecondary,
+                  color: selected
+                      ? AppColors.primary
+                      : AppColors.textSecondaryOf(context),
                 ),
               ),
             ],
