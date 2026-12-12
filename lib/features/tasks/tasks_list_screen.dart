@@ -216,7 +216,7 @@ class TasksListScreen extends StatelessWidget {
                         )
                       : ListView.separated(
                           itemCount: tasks.length,
-                          separatorBuilder: (_, __) =>
+                          separatorBuilder: (_, _) =>
                               const SizedBox(height: 12),
                           itemBuilder: (context, index) => _TaskRowCard(
                             task: tasks[index],

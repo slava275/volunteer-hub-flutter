@@ -242,7 +242,7 @@ class _CreateAssignTaskScreenState extends State<CreateAssignTaskScreen> {
                           ),
                           const SizedBox(height: 6),
                           DropdownButtonFormField<String>(
-                            value: _selectedEventId,
+                            initialValue: _selectedEventId,
                             isExpanded: true,
                             decoration: InputDecoration(
                               filled: true,
@@ -318,7 +318,7 @@ class _CreateAssignTaskScreenState extends State<CreateAssignTaskScreen> {
                         ),
                         const SizedBox(height: 6),
                         DropdownButtonFormField<String>(
-                          value: _selectedAssigneeId,
+                          initialValue: _selectedAssigneeId,
                           isExpanded: true,
                           decoration: InputDecoration(
                             filled: true,

@@ -286,7 +286,7 @@ class _EventCreateEditScreenState extends State<EventCreateEditScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 DropdownButtonFormField<EventStatus>(
-                                  value: _status,
+                                  initialValue: _status,
                                   decoration: InputDecoration(
                                     filled: true,
                                     fillColor: AppColors.fieldFill,

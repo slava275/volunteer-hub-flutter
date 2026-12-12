@@ -62,8 +62,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final year = int.tryParse(parts[2]);
     if (day == null || month == null || year == null) return null;
     final date = DateTime(year, month, day);
-    if (date.day != day || date.month != month || date.year != year)
+    if (date.day != day || date.month != month || date.year != year) {
       return null;
+    }
     return date;
   }
 
@@ -71,7 +72,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final TextEditingController _newPassword = TextEditingController();
   final TextEditingController _confirmPassword = TextEditingController();
 
-  bool _isLoading = false;
+  final bool _isLoading = false;
 
   @override
   void dispose() {

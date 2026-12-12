@@ -5,6 +5,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/routes.dart';
+import 'core/config/app_config.dart';
 import 'core/config/supabase_config.dart';
 import 'core/routes/route_names.dart';
 import 'core/services/local_storage_service.dart';
@@ -23,7 +24,18 @@ import 'repositories/tasks_repository.dart';
 import 'repositories/users_repository.dart';
 
 Future<void> main() async {
+  await bootstrap(AppConfig.fromEnvironment());
+}
+
+Future<void> bootstrap(AppConfig config) async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppConfig.initialize(config);
+
+  config.log(
+    'Starting ${config.appName} | env=${config.envName} | '
+    'logging=${config.enableLogging} | banner=${config.showEnvBanner} | '
+    'sentryRate=${config.sentryTracesSampleRate}',
+  );
 
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
@@ -40,16 +52,24 @@ Future<void> main() async {
     (options) {
       options.dsn =
           'https://99ef24027a51626ad3162d6decd21399@o4512363054235648.ingest.de.sentry.io/4512363061510225';
-      options.tracesSampleRate = 1.0;
+      options.environment = config.envName;
+      options.tracesSampleRate = config.sentryTracesSampleRate;
     },
-    appRunner: () => runApp(VolunteerHubApp(localStorage: localStorage)),
+    appRunner: () => runApp(
+      VolunteerHubApp(localStorage: localStorage, config: config),
+    ),
   );
 }
 
 class VolunteerHubApp extends StatelessWidget {
-  const VolunteerHubApp({super.key, required this.localStorage});
+  const VolunteerHubApp({
+    super.key,
+    required this.localStorage,
+    required this.config,
+  });
 
   final LocalStorageService localStorage;
+  final AppConfig config;
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +137,7 @@ class VolunteerHubApp extends StatelessWidget {
         child: BlocBuilder<ThemeCubit, ThemeMode>(
           builder: (context, themeMode) {
             return MaterialApp(
-              title: 'VolunteerHub',
+              title: config.appName,
               debugShowCheckedModeBanner: false,
               theme: AppTheme.light,
               darkTheme: AppTheme.dark,
@@ -126,6 +146,17 @@ class VolunteerHubApp extends StatelessWidget {
                   isAuthenticated ? RouteNames.dashboard : RouteNames.login,
               routes: AppRoutes.routes,
               onGenerateRoute: AppRoutes.onGenerateRoute,
+              builder: (context, child) {
+                if (child == null || !config.showEnvBanner) {
+                  return child ?? const SizedBox.shrink();
+                }
+                return Banner(
+                  message: config.envLabel,
+                  location: BannerLocation.topEnd,
+                  color: Colors.deepOrange,
+                  child: child,
+                );
+              },
             );
           },
         ),

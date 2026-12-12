@@ -1,8 +1,9 @@
+import 'app_config.dart';
+
 class SupabaseConfig {
   SupabaseConfig._();
 
-  static const String url = 'https://boqthqitvtcztqyywjki.supabase.co';
-  static const String publishableKey =
-      'sb_publishable_db2GRpXyrr5Rs_S8LeaDUg_3Xdy-Z9S';
-  static const String mediaBucket = 'media';
+  static String get url => AppConfig.current.supabaseUrl;
+  static String get publishableKey => AppConfig.current.supabasePublishableKey;
+  static String get mediaBucket => AppConfig.current.supabaseMediaBucket;
 }

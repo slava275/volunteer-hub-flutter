@@ -1,0 +1,79 @@
+name: Flutter Web CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - lab7
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment configuration"
+        required: true
+        default: "prod"
+        type: choice
+        options:
+          - prod
+          - dev
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+
+jobs:
+  build_and_deploy:
+    name: Analyze, Test, Build & Deploy Web
+    runs-on: ubuntu-latest
+
+    env:
+      TARGET_ENV: ${{ inputs.environment || 'prod' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run static analysis
+        run: flutter analyze
+
+      - name: Run automated tests
+        run: flutter test
+
+      - name: Build Flutter Web (${{ env.TARGET_ENV }})
+        run: flutter build web --release --dart-define-from-file=.env.${{ env.TARGET_ENV }}
+
+      - name: Upload Web build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: volunteerhub-web-${{ env.TARGET_ENV }}
+          path: build/web
+          retention-days: 14
+
+      - name: Deploy to Firebase Hosting (Live)
+        if: github.event_name != 'pull_request'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KPP_VOLUNTEERHUB }}
+          channelId: live
+          projectId: kpp-volunteerhub
+
+      - name: Deploy Preview to Firebase Hosting (PR)
+        if: github.event_name == 'pull_request'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KPP_VOLUNTEERHUB }}
+          projectId: kpp-volunteerhub

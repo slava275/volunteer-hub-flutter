@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../features/auth/bloc/auth_bloc.dart';
 import '../../repositories/auth_repository.dart';
+import '../config/app_config.dart';
 import '../routes/route_names.dart';
 import '../theme/app_colors.dart';
 import '../theme/theme_cubit.dart';
@@ -43,7 +44,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
           const SizedBox(width: 10),
           Flexible(
             child: Text(
-              'VolunteerHub',
+              AppConfig.current.appName,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: compact ? 18 : 24,
@@ -53,6 +54,25 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
               ),
             ),
           ),
+          if (AppConfig.current.isDev) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.deepOrange.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.deepOrange),
+              ),
+              child: const Text(
+                'DEV',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.deepOrange,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
       actions: [
